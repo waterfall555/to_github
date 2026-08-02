@@ -143,6 +143,7 @@ class FundDataUpdater:
                     df[date_col] = pd.to_datetime(df[date_col])
                     source_data['fx_rate'] = df.set_index(date_col)
                     print(f"加载汇率数据: {len(df)} 条记录")
+                    print(f"  汇率数据列: {list(df.columns)}")
                 else:
                     print(f"警告: 汇率文件中未找到日期列")
             except Exception as e:
@@ -358,7 +359,44 @@ class FundDataUpdater:
                                         updated += 1
                             print(f"  更新USD/CNY数据: {updated} 条")
 
-                # 5. 更新XOP_NAV数据 (仅162411工作表)
+                # ========== 新增：更新CHF/CNY汇率数据 ==========
+                # 5. 更新CHF/CNY汇率数据（所有工作表）
+                if 'CHF/CNY' in headers or 'CHF_CNY' in headers:
+                    chf_col = None
+                    for header, col in headers.items():
+                        if header in ['CHF/CNY', 'CHF_CNY']:
+                            chf_col = col
+                            break
+
+                    if chf_col and 'fx_rate' in source_data:
+                        fx_data = source_data['fx_rate']
+                        # 查找CHF/CNY列
+                        chf_cny_col = None
+                        for col in fx_data.columns:
+                            # 支持多种可能的列名格式
+                            col_clean = col.strip().lower()
+                            if col_clean in ['chf/cny', 'chf_cny', '瑞士法郎/人民币', 'chf']:
+                                chf_cny_col = col
+                                break
+
+                        if chf_cny_col:
+                            updated = 0
+                            for row, date_val in dates:
+                                if date_val in fx_data.index:
+                                    value = self.safe_float_convert(fx_data.loc[date_val, chf_cny_col])
+                                    if value is not None:
+                                        ws.cell(row=row, column=chf_col, value=value)
+                                        updated += 1
+                            print(f"  更新CHF/CNY数据: {updated} 条")
+                        else:
+                            print(f"  警告: 汇率数据中未找到CHF/CNY列")
+                            print(f"  可用的列: {list(fx_data.columns)}")
+                    else:
+                        if 'fx_rate' not in source_data:
+                            print(f"  警告: 未加载汇率数据")
+                # ========== CHF/CNY更新结束 ==========
+
+                # 6. 更新XOP_NAV数据 (仅162411工作表)
                 if sheet_name == '162411' and 'XOP_NAV' in headers:
                     xop_nav_col = headers['XOP_NAV']
                     if 'xop_nav' in source_data:
@@ -372,7 +410,7 @@ class FundDataUpdater:
                                     updated += 1
                         print(f"  更新XOP_NAV数据: {updated} 条")
 
-                # 6. 特殊处理XOP_price列 (162411工作表)
+                # 7. 特殊处理XOP_price列 (162411工作表)
                 if sheet_name == '162411' and 'XOP_PRICE' in headers:
                     xop_price_col = headers['XOP_PRICE']
                     if 'xop_price' in source_data:
@@ -397,7 +435,7 @@ class FundDataUpdater:
                     else:
                         print(f"  警告: 未加载XOP价格数据")
 
-                # 7. 更新其他匹配的列（所有工作表）
+                # 8. 更新其他匹配的列（所有工作表）
                 if 'xop_price' in source_data:
                     xop_df = source_data['xop_price']
 
@@ -405,8 +443,8 @@ class FundDataUpdater:
                     for header, col in headers.items():
                         # 跳过已经处理过的列
                         if header in ['DATE', 'NAV', 'CLOSE', 'AMOUNT', 'SHARE', 'USD/CNY', 'USD_CNY',
-                                      'XOP_NAV', 'XOP_PRICE', 'ADD SHARE', 'P', 'EST', 'IOPV', 'PM', 'IPM', 'BR',
-                                      'BACKTEST']:
+                                      'CHF/CNY', 'CHF_CNY', 'XOP_NAV', 'XOP_PRICE', 'ADD SHARE', 'P', 'EST',
+                                      'IOPV', 'PM', 'IPM', 'BR', 'BACKTEST']:
                             continue
 
                         # 在XOP数据中查找匹配的列
@@ -423,7 +461,7 @@ class FundDataUpdater:
                                     print(f"  更新{header}数据: {updated} 条")
                                 break
 
-                # 8. 计算add share列（从第3行开始，即数据行第2行）
+                # 9. 计算add share列（从第3行开始，即数据行第2行）
                 if 'ADD SHARE' in headers and 'SHARE' in headers:
                     add_share_col = headers['ADD SHARE']
                     share_col = headers['SHARE']
